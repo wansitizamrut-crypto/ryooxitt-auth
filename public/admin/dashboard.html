@@ -1,71 +1,178 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RYOOXITT Admin Dashboard</title>
-  <style>
-    body {
-      margin: 0;
-      padding: 25px;
-      background: #10131c;
-      color: white;
-      font-family: Arial, sans-serif;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RYOOXITT Admin</title>
+<style>
+* { box-sizing: border-box; }
 
-    .panel {
-      max-width: 700px;
-      margin: 40px auto;
-      padding: 25px;
-      background: #1b2030;
-      border: 1px solid #30394d;
-      border-radius: 14px;
-    }
+body {
+  margin: 0;
+  padding: 20px;
+  background: #10131c;
+  color: white;
+  font-family: Arial, sans-serif;
+}
 
-    h2 {
-      color: #70a2ff;
-    }
+.container {
+  max-width: 1000px;
+  margin: 20px auto;
+}
 
-    .status {
-      padding: 15px;
-      background: #172e27;
-      border-radius: 8px;
-      color: #70e0a3;
-    }
-  </style>
+h2 { color: #70a2ff; }
+
+.panel {
+  background: #1b2030;
+  border: 1px solid #30394d;
+  border-radius: 12px;
+  padding: 18px;
+  margin-top: 18px;
+}
+
+button {
+  padding: 11px 17px;
+  background: #3978e8;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.table-wrap { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 650px;
+}
+
+th, td {
+  padding: 13px 10px;
+  text-align: left;
+  border-bottom: 1px solid #30394d;
+  font-size: 13px;
+}
+
+th { color: #70a2ff; }
+
+.status {
+  font-weight: bold;
+}
+
+.active { color: #55dc91; }
+.inactive { color: #ff7777; }
+.expired { color: #ffbd58; }
+
+#message {
+  color: #aab3c5;
+  margin-top: 12px;
+}
+</style>
 </head>
+
 <body>
+<div class="container">
+  <h2>RYOOXITT ADMIN</h2>
+  <p>License Key Management</p>
+
   <div class="panel">
-    <h2>RYOOXITT ADMIN</h2>
-    <div class="status" id="status">
-      Memeriksa sesi admin...
+    <h3>Daftar License Key</h3>
+    <button id="refresh">Refresh Data</button>
+    <div id="message">Memuat data...</div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>License Key</th>
+            <th>HWID</th>
+            <th>Kedaluwarsa</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="licenses"></tbody>
+      </table>
     </div>
   </div>
+</div>
 
-  <script>
-    async function checkAdmin() {
-      try {
-        const response = await fetch("/api/admin/me", {
-          credentials: "same-origin",
-          cache: "no-store"
-        });
+<script>
+const message = document.getElementById("message");
+const table = document.getElementById("licenses");
 
-        const data = await response.json();
+async function loadLicenses() {
+  message.textContent = "Memuat data lisensi...";
+  table.replaceChildren();
 
-        if (!response.ok || !data.authenticated) {
-          window.location.replace("/admin/");
-          return;
-        }
+  try {
+    const response = await fetch("/api/admin/licenses", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
 
-        document.getElementById("status").textContent =
-          "Admin berhasil masuk. Panel siap digunakan.";
-      } catch (error) {
-        document.getElementById("status").textContent =
-          "Gagal menghubungi server.";
-      }
+    const data = await response.json();
+
+    if (response.status === 401) {
+      window.location.replace("/admin/");
+      return;
     }
 
-    checkAdmin();
-  </script>
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "Gagal mengambil data");
+    }
+
+    for (const item of data.licenses) {
+      const row = document.createElement("tr");
+
+      const expiry = new Date(item.expires_at);
+      let status = "Aktif";
+      let statusClass = "active";
+
+      if (!item.is_active) {
+        status = "Nonaktif";
+        statusClass = "inactive";
+      } else if (expiry.getTime() <= Date.now()) {
+        status = "Kedaluwarsa";
+        statusClass = "expired";
+      }
+
+      const values = [
+        item.license_key,
+        item.hwid
+          ? item.hwid.slice(0, 12) + "..."
+          : "Belum terikat",
+        expiry.toLocaleDateString("id-ID"),
+        status
+      ];
+
+      values.forEach((value, index) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+
+        if (index === 3) {
+          cell.className = "status " + statusClass;
+        }
+
+        row.appendChild(cell);
+      });
+
+      table.appendChild(row);
+    }
+
+    message.textContent =
+      "Total " + data.licenses.length + " lisensi ditemukan.";
+
+  } catch (error) {
+    message.textContent = "Error: " + error.message;
+  }
+}
+
+document.getElementById("refresh")
+  .addEventListener("click", loadLicenses);
+
+loadLicenses();
+</script>
 </body>
 </html>
