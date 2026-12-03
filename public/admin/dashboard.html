@@ -36,7 +36,7 @@ label {
   margin: 12px 0 8px;
 }
 
-select {
+select, input {
   width: 100%;
   padding: 12px;
   background: #10131c;
@@ -45,6 +45,8 @@ select {
   border-radius: 8px;
   margin-bottom: 14px;
 }
+
+input::placeholder { color: #77849b; }
 
 button {
   padding: 9px 12px;
@@ -109,8 +111,13 @@ th { color: #70a2ff; }
   overflow-wrap: anywhere;
 }
 
-.actions {
-  min-width: 210px;
+.actions { min-width: 210px; }
+
+.hint {
+  color: #9ba8bd;
+  font-size: 12px;
+  margin-top: -8px;
+  margin-bottom: 14px;
 }
 </style>
 </head>
@@ -124,6 +131,22 @@ th { color: #70a2ff; }
 <!-- CREATE LICENSE -->
 <div class="panel">
   <h3>Buat License Key</h3>
+
+  <label for="customKey">Custom License Key (Opsional)</label>
+
+  <input
+    type="text"
+    id="customKey"
+    placeholder="Contoh: RYOOXIT-CRACK"
+    maxlength="64"
+    autocomplete="off"
+    spellcheck="false"
+  >
+
+  <div class="hint">
+    Kosongkan jika ingin membuat License Key otomatis.
+    Gunakan huruf, angka, dan tanda hubung (-).
+  </div>
 
   <label for="duration">Pilih Durasi Lisensi</label>
 
@@ -182,6 +205,7 @@ const createMessage = document.getElementById("createMessage");
 const createButton = document.getElementById("create");
 const newLicense = document.getElementById("newLicense");
 const licenseValue = document.getElementById("licenseValue");
+const customKeyInput = document.getElementById("customKey");
 
 let currentLicenseKey = "";
 
@@ -205,6 +229,14 @@ async function adminPost(endpoint, body) {
   }
 
   if (!response.ok || !data.success) {
+    if (data.error === "license_key_already_exists") {
+      throw new Error("License Key sudah digunakan!");
+    }
+
+    if (data.error === "invalid_custom_key") {
+      throw new Error("Format Custom License Key tidak valid!");
+    }
+
     throw new Error(data.error || "Permintaan gagal");
   }
 
@@ -423,8 +455,11 @@ createButton.addEventListener("click", async () => {
   try {
     const duration = document.getElementById("duration").value;
 
+    const customKey = customKeyInput.value.trim();
+
     const data = await adminPost("/api/admin/create", {
-      duration
+      duration,
+      customKey
     });
 
     currentLicenseKey = data.license.license_key;
@@ -432,6 +467,8 @@ createButton.addEventListener("click", async () => {
 
     newLicense.style.display = "block";
     createMessage.textContent = "Lisensi berhasil dibuat!";
+
+    customKeyInput.value = "";
 
     await loadLicenses();
 
