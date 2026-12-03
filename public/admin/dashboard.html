@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RYOOXITT Admin Dashboard</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 25px;
+      background: #10131c;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    .panel {
+      max-width: 700px;
+      margin: 40px auto;
+      padding: 25px;
+      background: #1b2030;
+      border: 1px solid #30394d;
+      border-radius: 14px;
+    }
+
+    h2 {
+      color: #70a2ff;
+    }
+
+    .status {
+      padding: 15px;
+      background: #172e27;
+      border-radius: 8px;
+      color: #70e0a3;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h2>RYOOXITT ADMIN</h2>
+    <div class="status" id="status">
+      Memeriksa sesi admin...
+    </div>
+  </div>
+
+  <script>
+    async function checkAdmin() {
+      try {
+        const response = await fetch("/api/admin/me", {
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.authenticated) {
+          window.location.replace("/admin/");
+          return;
+        }
+
+        document.getElementById("status").textContent =
+          "Admin berhasil masuk. Panel siap digunakan.";
+      } catch (error) {
+        document.getElementById("status").textContent =
+          "Gagal menghubungi server.";
+      }
+    }
+
+    checkAdmin();
+  </script>
+</body>
+</html>
