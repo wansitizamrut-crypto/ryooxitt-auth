@@ -10,6 +10,7 @@ export default async function handler(req, res) {
   }
 
   try {
+    // VERIFY ADMIN SESSION
     const cookie = req.headers.cookie || "";
     const match = cookie.match(/(?:^|;\s*)ryoo_admin=([^;]+)/);
 
@@ -59,12 +60,16 @@ export default async function handler(req, res) {
       Buffer.from(payload, "base64url").toString("utf8")
     );
 
-    if (!session.exp || session.exp <= Date.now()) {
+    if (
+      typeof session.exp !== "number" ||
+      session.exp <= Date.now()
+    ) {
       return res.status(401).json({
         error: "session_expired"
       });
     }
 
+    // VALIDATE LICENSE ID
     const { id } = req.body || {};
 
     if (typeof id !== "string" || !id.trim()) {
@@ -73,14 +78,24 @@ export default async function handler(req, res) {
       });
     }
 
-    const response = await fetch(
-      "https://bmnifqwlltgdczeyocpg.supabase.co/rest/v1/license_keys?id=eq." +
-        encodeURIComponent(id.trim()),
+    const supabaseUrl =
+      "https://bmnifqwlltgdczeyocpg.supabase.co";
+
+    const headers = {
+      "apikey": supabaseKey,
+      "Authorization": `Bearer ${supabaseKey}`,
+      "Content-Type": "application/json"
+    };
+
+    const licenseId = encodeURIComponent(id.trim());
+
+    // CHECK LICENSE AND RESET LEGACY HWID
+    const licenseResponse = await fetch(
+      `${supabaseUrl}/rest/v1/license_keys?id=eq.${licenseId}`,
       {
         method: "PATCH",
         headers: {
-          "apikey": supabaseKey,
-          "Content-Type": "application/json",
+          ...headers,
           "Prefer": "return=representation"
         },
         body: JSON.stringify({
@@ -89,29 +104,55 @@ export default async function handler(req, res) {
       }
     );
 
-    if (!response.ok) {
-      console.error("Supabase reset error:", await response.text());
+    if (!licenseResponse.ok) {
+      console.error(
+        "License reset error:",
+        await licenseResponse.text()
+      );
 
       return res.status(500).json({
         error: "database_error"
       });
     }
 
-    const result = await response.json();
+    const licenseResult = await licenseResponse.json();
 
-    if (!result.length) {
+    if (!licenseResult.length) {
       return res.status(404).json({
         error: "license_not_found"
       });
     }
 
+    // DELETE ALL REGISTERED DEVICES
+    const deviceResponse = await fetch(
+      `${supabaseUrl}/rest/v1/license_devices?license_id=eq.${licenseId}`,
+      {
+        method: "DELETE",
+        headers: {
+          ...headers,
+          "Prefer": "return=minimal"
+        }
+      }
+    );
+
+    if (!deviceResponse.ok) {
+      console.error(
+        "Device reset error:",
+        await deviceResponse.text()
+      );
+
+      return res.status(500).json({
+        error: "device_reset_failed"
+      });
+    }
+
     return res.status(200).json({
       success: true,
-      message: "hwid_reset_success"
+      message: "all_devices_reset_success"
     });
 
   } catch (error) {
-    console.error(error);
+    console.error("Reset device error:", error);
 
     return res.status(500).json({
       error: "internal_server_error"
