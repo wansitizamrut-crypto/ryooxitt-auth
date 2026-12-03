@@ -32,6 +32,7 @@ export default async function handler(req, res) {
     });
   }
 
+  // VERIFY ADMIN SESSION
   try {
     const value = cookie.substring("ryoo_admin=".length);
     const parts = value.split(".");
@@ -73,14 +74,21 @@ export default async function handler(req, res) {
     });
   }
 
+  const supabaseUrl =
+    "https://bmnifqwlltgdczeyocpg.supabase.co";
+
+  const headers = {
+    "apikey": supabaseKey,
+    "Authorization": `Bearer ${supabaseKey}`
+  };
+
   try {
+    // GET LICENSE LIST
     const response = await fetch(
-      "https://bmnifqwlltgdczeyocpg.supabase.co/rest/v1/license_keys?select=id,license_key,hwid,expires_at,is_active,created_at&order=created_at.desc&limit=100",
+      `${supabaseUrl}/rest/v1/license_keys?select=id,license_key,hwid,expires_at,is_active,created_at,max_devices&order=created_at.desc&limit=100`,
       {
         method: "GET",
-        headers: {
-          "apikey": supabaseKey
-        }
+        headers
       }
     );
 
@@ -92,9 +100,48 @@ export default async function handler(req, res) {
 
     const licenses = await response.json();
 
+    // COUNT REGISTERED DEVICES FOR EACH LICENSE
+    const licensesWithDevices = await Promise.all(
+      licenses.map(async (license) => {
+        const countResponse = await fetch(
+          `${supabaseUrl}/rest/v1/license_devices?select=id&license_id=eq.${encodeURIComponent(license.id)}`,
+          {
+            method: "GET",
+            headers: {
+              ...headers,
+              "Prefer": "count=exact",
+              "Range-Unit": "items",
+              "Range": "0-0"
+            }
+          }
+        );
+
+        if (!countResponse.ok) {
+          throw new Error("device_count_error");
+        }
+
+        const contentRange =
+          countResponse.headers.get("content-range");
+
+        const match = contentRange?.match(/\/(\d+)$/);
+
+        if (!match) {
+          throw new Error("invalid_device_count");
+        }
+
+        const registeredDevices = Number(match[1]);
+
+        return {
+          ...license,
+          max_devices: license.max_devices ?? 1,
+          registered_devices: registeredDevices
+        };
+      })
+    );
+
     return res.status(200).json({
       success: true,
-      licenses
+      licenses: licensesWithDevices
     });
 
   } catch (error) {
