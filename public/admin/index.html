@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RYOOXITT Admin</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #10131c;
+      color: white;
+      font-family: Arial, sans-serif;
+      padding: 20px;
+    }
+
+    .login {
+      width: 100%;
+      max-width: 380px;
+      padding: 30px;
+      background: #1b2030;
+      border: 1px solid #30394d;
+      border-radius: 16px;
+    }
+
+    h2 {
+      text-align: center;
+      margin-top: 0;
+    }
+
+    p {
+      color: #aab3c5;
+      text-align: center;
+    }
+
+    input, button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 15px;
+      border-radius: 9px;
+      font-size: 15px;
+    }
+
+    input {
+      color: white;
+      background: #101522;
+      border: 1px solid #3a455c;
+    }
+
+    button {
+      color: white;
+      background: #3978e8;
+      border: 0;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #message {
+      margin-top: 16px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="login">
+    <h2>RYOOXITT ADMIN</h2>
+    <p>Masukkan password administrator</p>
+
+    <form id="loginForm">
+      <input
+        type="password"
+        id="password"
+        placeholder="Password admin"
+        autocomplete="current-password"
+        required
+      >
+      <button type="submit">LOGIN</button>
+    </form>
+
+    <div id="message"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("loginForm");
+    const message = document.getElementById("message");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      message.textContent = "Memeriksa password...";
+
+      try {
+        const response = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            password: document.getElementById("password").value
+          })
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.success) {
+          message.textContent = "Login berhasil.";
+          window.location.href = "/admin/dashboard.html";
+        } else {
+          message.textContent = "Login gagal: " + (data.error || "unknown_error");
+        }
+      } catch (error) {
+        message.textContent = "Tidak dapat menghubungi server.";
+      }
+    });
+  </script>
+</body>
+</html>
