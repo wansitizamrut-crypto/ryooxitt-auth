@@ -83,6 +83,19 @@ export default async function handler(req, res) {
     });
   }
 
+  // Periksa batas perangkat
+  const maxDevices = req.body?.maxDevices;
+
+  if (
+    !Number.isInteger(maxDevices) ||
+    maxDevices < 1 ||
+    maxDevices > 9999
+  ) {
+    return res.status(400).json({
+      error: "invalid_device_limit"
+    });
+  }
+
   // Custom License Key (opsional)
   const customKey = String(
     req.body?.customKey || ""
@@ -91,7 +104,6 @@ export default async function handler(req, res) {
   let licenseKey;
 
   if (customKey) {
-    // Hanya huruf kapital, angka, dan tanda hubung
     if (
       customKey.length < 4 ||
       customKey.length > 64 ||
@@ -103,9 +115,7 @@ export default async function handler(req, res) {
     }
 
     licenseKey = customKey;
-
   } else {
-    // Buat key otomatis jika kolom custom kosong
     const random = crypto
       .randomBytes(9)
       .toString("hex")
@@ -172,7 +182,8 @@ export default async function handler(req, res) {
           license_key: licenseKey,
           hwid: null,
           expires_at: expiresAt,
-          is_active: true
+          is_active: true,
+          max_devices: maxDevices
         })
       }
     );
@@ -197,6 +208,8 @@ export default async function handler(req, res) {
     });
 
   } catch (error) {
+    console.error(error);
+
     return res.status(500).json({
       error: "server_error"
     });
