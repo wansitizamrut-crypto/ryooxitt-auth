@@ -73,7 +73,7 @@ export default async function handler(req, res) {
     });
   }
 
-  // Periksa pilihan masa aktif
+  // Periksa durasi
   const duration = req.body?.duration;
   const allowed = ["1", "3", "7", "30", "permanent"];
 
@@ -83,33 +83,88 @@ export default async function handler(req, res) {
     });
   }
 
-  // Buat license key acak
-  const random = crypto.randomBytes(9).toString("hex").toUpperCase();
+  // Custom License Key (opsional)
+  const customKey = String(
+    req.body?.customKey || ""
+  ).trim().toUpperCase();
 
-  const licenseKey = [
-    "RYOO",
-    random.substring(0, 6),
-    random.substring(6, 12),
-    random.substring(12, 18)
-  ].join("-");
+  let licenseKey;
+
+  if (customKey) {
+    // Hanya huruf kapital, angka, dan tanda hubung
+    if (
+      customKey.length < 4 ||
+      customKey.length > 64 ||
+      !/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(customKey)
+    ) {
+      return res.status(400).json({
+        error: "invalid_custom_key"
+      });
+    }
+
+    licenseKey = customKey;
+
+  } else {
+    // Buat key otomatis jika kolom custom kosong
+    const random = crypto
+      .randomBytes(9)
+      .toString("hex")
+      .toUpperCase();
+
+    licenseKey = [
+      "RYOO",
+      random.substring(0, 6),
+      random.substring(6, 12),
+      random.substring(12, 18)
+    ].join("-");
+  }
 
   // Hitung tanggal kedaluwarsa
   let expiresAt = null;
 
   if (duration !== "permanent") {
     const days = Number(duration);
+
     expiresAt = new Date(
       Date.now() + days * 24 * 60 * 60 * 1000
     ).toISOString();
   }
 
   try {
+    // Periksa apakah key sudah digunakan
+    const checkResponse = await fetch(
+      "https://bmnifqwlltgdczeyocpg.supabase.co/rest/v1/license_keys?select=id&license_key=eq." +
+      encodeURIComponent(licenseKey),
+      {
+        headers: {
+          "apikey": supabaseKey,
+          "Authorization": "Bearer " + supabaseKey
+        }
+      }
+    );
+
+    if (!checkResponse.ok) {
+      return res.status(502).json({
+        error: "database_error"
+      });
+    }
+
+    const existing = await checkResponse.json();
+
+    if (existing.length > 0) {
+      return res.status(409).json({
+        error: "license_key_already_exists"
+      });
+    }
+
+    // Simpan license ke database
     const response = await fetch(
       "https://bmnifqwlltgdczeyocpg.supabase.co/rest/v1/license_keys",
       {
         method: "POST",
         headers: {
           "apikey": supabaseKey,
+          "Authorization": "Bearer " + supabaseKey,
           "Content-Type": "application/json",
           "Prefer": "return=representation"
         },
@@ -121,6 +176,12 @@ export default async function handler(req, res) {
         })
       }
     );
+
+    if (response.status === 409) {
+      return res.status(409).json({
+        error: "license_key_already_exists"
+      });
+    }
 
     if (!response.ok) {
       return res.status(502).json({
