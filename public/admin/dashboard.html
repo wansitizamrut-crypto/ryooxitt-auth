@@ -73,7 +73,7 @@ button:disabled {
 table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 900px;
+  min-width: 1000px;
 }
 
 th, td {
@@ -158,6 +158,23 @@ th { color: #70a2ff; }
     <option value="permanent">Permanent</option>
   </select>
 
+  <!-- DEVICE LIMIT -->
+  <label for="maxDevices">Batas Jumlah Perangkat</label>
+
+  <input
+    type="number"
+    id="maxDevices"
+    min="1"
+    max="9999"
+    step="1"
+    value="1"
+    placeholder="Masukkan 1-9999"
+  >
+
+  <div class="hint">
+    Minimal 1 dan maksimal 9999 perangkat untuk satu License Key.
+  </div>
+
   <button id="create">Buat License</button>
 
   <div id="createMessage"></div>
@@ -184,7 +201,8 @@ th { color: #70a2ff; }
       <thead>
         <tr>
           <th>License Key</th>
-          <th>HWID</th>
+          <th>HWID Lama</th>
+          <th>Batas Perangkat</th>
           <th>Kedaluwarsa</th>
           <th>Status</th>
           <th>Aksi</th>
@@ -206,6 +224,7 @@ const createButton = document.getElementById("create");
 const newLicense = document.getElementById("newLicense");
 const licenseValue = document.getElementById("licenseValue");
 const customKeyInput = document.getElementById("customKey");
+const maxDevicesInput = document.getElementById("maxDevices");
 
 let currentLicenseKey = "";
 
@@ -235,6 +254,10 @@ async function adminPost(endpoint, body) {
 
     if (data.error === "invalid_custom_key") {
       throw new Error("Format Custom License Key tidak valid!");
+    }
+
+    if (data.error === "invalid_device_limit") {
+      throw new Error("Batas perangkat harus 1 sampai 9999!");
     }
 
     throw new Error(data.error || "Permintaan gagal");
@@ -299,12 +322,18 @@ async function loadLicenses() {
       keyCell.textContent = item.license_key;
       row.appendChild(keyCell);
 
-      // HWID
+      // OLD HWID
       const hwidCell = document.createElement("td");
       hwidCell.textContent = item.hwid
         ? item.hwid.slice(0, 12) + "..."
         : "Belum terikat";
       row.appendChild(hwidCell);
+
+      // DEVICE LIMIT
+      const deviceCell = document.createElement("td");
+      deviceCell.textContent =
+        (item.max_devices ?? 1) + " perangkat";
+      row.appendChild(deviceCell);
 
       // EXPIRY
       const expiryCell = document.createElement("td");
@@ -337,14 +366,15 @@ async function loadLicenses() {
 
       actionCell.appendChild(copyButton);
 
-      // RESET HWID
+      // RESET HWID AND DEVICES
       const resetButton = document.createElement("button");
       resetButton.className = "btn-reset";
-      resetButton.textContent = "Reset HWID";
+      resetButton.textContent = "Reset Perangkat";
 
       resetButton.addEventListener("click", async () => {
         if (!confirm(
-          "Reset HWID lisensi ini?\n\nPerangkat lama akan dilepas."
+          "Reset semua perangkat untuk lisensi ini?\n\n" +
+          "Semua perangkat yang terdaftar akan dilepas."
         )) return;
 
         resetButton.disabled = true;
@@ -354,11 +384,11 @@ async function loadLicenses() {
             id: item.id
           });
 
-          alert("HWID berhasil di-reset!");
+          alert("Perangkat berhasil di-reset!");
           await loadLicenses();
 
         } catch (error) {
-          alert("Gagal reset HWID: " + error.message);
+          alert("Gagal reset perangkat: " + error.message);
           resetButton.disabled = false;
         }
       });
@@ -454,12 +484,23 @@ createButton.addEventListener("click", async () => {
 
   try {
     const duration = document.getElementById("duration").value;
-
     const customKey = customKeyInput.value.trim();
+    const maxDevices = Number(maxDevicesInput.value);
+
+    if (
+      !Number.isInteger(maxDevices) ||
+      maxDevices < 1 ||
+      maxDevices > 9999
+    ) {
+      createMessage.textContent =
+        "Batas perangkat harus berupa angka 1 sampai 9999!";
+      return;
+    }
 
     const data = await adminPost("/api/admin/create", {
       duration,
-      customKey
+      customKey,
+      maxDevices
     });
 
     currentLicenseKey = data.license.license_key;
