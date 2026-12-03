@@ -1,10 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RYOOXITT Admin</title>
+
 <style>
 * { box-sizing: border-box; }
 
@@ -31,6 +31,21 @@ h2 { color: #70a2ff; }
   margin-top: 18px;
 }
 
+label {
+  display: block;
+  margin: 12px 0 8px;
+}
+
+select {
+  width: 100%;
+  padding: 12px;
+  background: #10131c;
+  color: white;
+  border: 1px solid #30394d;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+
 button {
   padding: 11px 17px;
   background: #3978e8;
@@ -38,6 +53,11 @@ button {
   border: 0;
   border-radius: 8px;
   cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .table-wrap { overflow-x: auto; }
@@ -57,28 +77,66 @@ th, td {
 
 th { color: #70a2ff; }
 
-.status {
-  font-weight: bold;
-}
-
+.status { font-weight: bold; }
 .active { color: #55dc91; }
 .inactive { color: #ff7777; }
 .expired { color: #ffbd58; }
 
-#message {
+#message, #createMessage {
   color: #aab3c5;
   margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+#newLicense {
+  margin-top: 12px;
+  padding: 12px;
+  background: #10131c;
+  border: 1px solid #30394d;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  display: none;
+}
+
+#newLicense button {
+  margin-top: 10px;
 }
 </style>
 </head>
 
 <body>
 <div class="container">
+
   <h2>RYOOXITT ADMIN</h2>
   <p>License Key Management</p>
 
   <div class="panel">
+    <h3>Buat License Key</h3>
+
+    <label for="duration">Pilih Durasi Lisensi</label>
+
+    <select id="duration">
+      <option value="1">1 Hari</option>
+      <option value="3">3 Hari</option>
+      <option value="7">7 Hari</option>
+      <option value="30">30 Hari</option>
+      <option value="permanent">Permanent</option>
+    </select>
+
+    <button id="create">Buat License</button>
+
+    <div id="createMessage"></div>
+
+    <div id="newLicense">
+      <strong>License Key Baru:</strong>
+      <div id="licenseValue"></div>
+      <button id="copyLicense">Salin License Key</button>
+    </div>
+  </div>
+
+  <div class="panel">
     <h3>Daftar License Key</h3>
+
     <button id="refresh">Refresh Data</button>
     <div id="message">Memuat data...</div>
 
@@ -96,11 +154,16 @@ th { color: #70a2ff; }
       </table>
     </div>
   </div>
+
 </div>
 
 <script>
 const message = document.getElementById("message");
 const table = document.getElementById("licenses");
+const createMessage = document.getElementById("createMessage");
+const createButton = document.getElementById("create");
+const newLicense = document.getElementById("newLicense");
+const licenseValue = document.getElementById("licenseValue");
 
 async function loadLicenses() {
   message.textContent = "Memuat data lisensi...";
@@ -126,16 +189,26 @@ async function loadLicenses() {
     for (const item of data.licenses) {
       const row = document.createElement("tr");
 
-      const expiry = new Date(item.expires_at);
       let status = "Aktif";
       let statusClass = "active";
+      let expiryText = "Permanent";
+
+      if (item.expires_at !== null) {
+        const expiry = new Date(item.expires_at);
+
+        expiryText = Number.isNaN(expiry.getTime())
+          ? "Tanggal tidak valid"
+          : expiry.toLocaleDateString("id-ID");
+
+        if (expiry.getTime() <= Date.now()) {
+          status = "Kedaluwarsa";
+          statusClass = "expired";
+        }
+      }
 
       if (!item.is_active) {
         status = "Nonaktif";
         statusClass = "inactive";
-      } else if (expiry.getTime() <= Date.now()) {
-        status = "Kedaluwarsa";
-        statusClass = "expired";
       }
 
       const values = [
@@ -143,7 +216,7 @@ async function loadLicenses() {
         item.hwid
           ? item.hwid.slice(0, 12) + "..."
           : "Belum terikat",
-        expiry.toLocaleDateString("id-ID"),
+        expiryText,
         status
       ];
 
@@ -169,10 +242,65 @@ async function loadLicenses() {
   }
 }
 
+createButton.addEventListener("click", async () => {
+  createButton.disabled = true;
+  createMessage.textContent = "Sedang membuat lisensi...";
+  newLicense.style.display = "none";
+
+  try {
+    const duration = document.getElementById("duration").value;
+
+    const response = await fetch("/api/admin/create", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ duration })
+    });
+
+    const data = await response.json();
+
+    if (response.status === 401) {
+      window.location.replace("/admin/");
+      return;
+    }
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "Gagal membuat lisensi");
+    }
+
+    licenseValue.textContent = data.license.license_key;
+    newLicense.style.display = "block";
+    createMessage.textContent = "Lisensi berhasil dibuat!";
+
+    await loadLicenses();
+
+  } catch (error) {
+    createMessage.textContent = "Error: " + error.message;
+  } finally {
+    createButton.disabled = false;
+  }
+});
+
+document.getElementById("copyLicense")
+  .addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(
+        licenseValue.textContent
+      );
+
+      createMessage.textContent = "License Key berhasil disalin!";
+    } catch {
+      createMessage.textContent = "Gagal menyalin. Silakan salin manual.";
+    }
+  });
+
 document.getElementById("refresh")
   .addEventListener("click", loadLicenses);
 
 loadLicenses();
 </script>
+
 </body>
 </html>
