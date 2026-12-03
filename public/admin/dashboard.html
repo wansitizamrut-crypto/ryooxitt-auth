@@ -111,6 +111,12 @@ th { color: #70a2ff; }
   overflow-wrap: anywhere;
 }
 
+.device-cell {
+  white-space: nowrap;
+  font-weight: bold;
+  color: #70a2ff;
+}
+
 .actions { min-width: 210px; }
 
 .hint {
@@ -201,8 +207,7 @@ th { color: #70a2ff; }
       <thead>
         <tr>
           <th>License Key</th>
-          <th>HWID Lama</th>
-          <th>Batas Perangkat</th>
+          <th>Jumlah Perangkat</th>
           <th>Kedaluwarsa</th>
           <th>Status</th>
           <th>Aksi</th>
@@ -322,17 +327,19 @@ async function loadLicenses() {
       keyCell.textContent = item.license_key;
       row.appendChild(keyCell);
 
-      // OLD HWID
-      const hwidCell = document.createElement("td");
-      hwidCell.textContent = item.hwid
-        ? item.hwid.slice(0, 12) + "..."
-        : "Belum terikat";
-      row.appendChild(hwidCell);
-
-      // DEVICE LIMIT
+      // REGISTERED DEVICES / MAX DEVICES
       const deviceCell = document.createElement("td");
+      deviceCell.className = "device-cell";
+
+      const registeredDevices =
+        Number(item.registered_devices ?? 0);
+
+      const maxDevices =
+        Number(item.max_devices ?? 1);
+
       deviceCell.textContent =
-        (item.max_devices ?? 1) + " perangkat";
+        registeredDevices + " / " + maxDevices + " perangkat";
+
       row.appendChild(deviceCell);
 
       // EXPIRY
@@ -366,7 +373,7 @@ async function loadLicenses() {
 
       actionCell.appendChild(copyButton);
 
-      // RESET HWID AND DEVICES
+      // RESET DEVICES
       const resetButton = document.createElement("button");
       resetButton.className = "btn-reset";
       resetButton.textContent = "Reset Perangkat";
@@ -384,7 +391,7 @@ async function loadLicenses() {
             id: item.id
           });
 
-          alert("Perangkat berhasil di-reset!");
+          alert("Permintaan reset berhasil!");
           await loadLicenses();
 
         } catch (error) {
