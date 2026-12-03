@@ -17,7 +17,7 @@ body {
 }
 
 .container {
-  max-width: 1000px;
+  max-width: 1100px;
   margin: 20px auto;
 }
 
@@ -47,29 +47,35 @@ select {
 }
 
 button {
-  padding: 11px 17px;
+  padding: 9px 12px;
   background: #3978e8;
   color: white;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   cursor: pointer;
+  margin: 3px;
 }
 
 button:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
+
+.btn-reset { background: #bd8a30; }
+.btn-toggle { background: #278b60; }
+.btn-delete { background: #c43f4b; }
+.btn-copy { background: #52647f; }
 
 .table-wrap { overflow-x: auto; }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 650px;
+  min-width: 900px;
 }
 
 th, td {
-  padding: 13px 10px;
+  padding: 12px 9px;
   text-align: left;
   border-bottom: 1px solid #30394d;
   font-size: 13px;
@@ -89,17 +95,22 @@ th { color: #70a2ff; }
 }
 
 #newLicense {
+  display: none;
   margin-top: 12px;
   padding: 12px;
   background: #10131c;
   border: 1px solid #30394d;
   border-radius: 8px;
   overflow-wrap: anywhere;
-  display: none;
 }
 
-#newLicense button {
-  margin-top: 10px;
+.key-cell {
+  max-width: 190px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  min-width: 210px;
 }
 </style>
 </head>
@@ -107,53 +118,60 @@ th { color: #70a2ff; }
 <body>
 <div class="container">
 
-  <h2>RYOOXITT ADMIN</h2>
-  <p>License Key Management</p>
+<h2>RYOOXITT ADMIN</h2>
+<p>License Key Management</p>
 
-  <div class="panel">
-    <h3>Buat License Key</h3>
+<!-- CREATE LICENSE -->
+<div class="panel">
+  <h3>Buat License Key</h3>
 
-    <label for="duration">Pilih Durasi Lisensi</label>
+  <label for="duration">Pilih Durasi Lisensi</label>
 
-    <select id="duration">
-      <option value="1">1 Hari</option>
-      <option value="3">3 Hari</option>
-      <option value="7">7 Hari</option>
-      <option value="30">30 Hari</option>
-      <option value="permanent">Permanent</option>
-    </select>
+  <select id="duration">
+    <option value="1">1 Hari</option>
+    <option value="3">3 Hari</option>
+    <option value="7">7 Hari</option>
+    <option value="30">30 Hari</option>
+    <option value="permanent">Permanent</option>
+  </select>
 
-    <button id="create">Buat License</button>
+  <button id="create">Buat License</button>
 
-    <div id="createMessage"></div>
+  <div id="createMessage"></div>
 
-    <div id="newLicense">
-      <strong>License Key Baru:</strong>
-      <div id="licenseValue"></div>
-      <button id="copyLicense">Salin License Key</button>
-    </div>
+  <div id="newLicense">
+    <strong>License Key Baru:</strong>
+    <div id="licenseValue"></div>
+    <button class="btn-copy" id="copyLicense">
+      Salin License Key
+    </button>
   </div>
+</div>
 
-  <div class="panel">
-    <h3>Daftar License Key</h3>
+<!-- LICENSE LIST -->
+<div class="panel">
+  <h3>Daftar License Key</h3>
 
-    <button id="refresh">Refresh Data</button>
-    <div id="message">Memuat data...</div>
+  <button id="refresh">Refresh Data</button>
 
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>License Key</th>
-            <th>HWID</th>
-            <th>Kedaluwarsa</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody id="licenses"></tbody>
-      </table>
-    </div>
+  <div id="message">Memuat data...</div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>License Key</th>
+          <th>HWID</th>
+          <th>Kedaluwarsa</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+
+      <tbody id="licenses"></tbody>
+    </table>
   </div>
+</div>
 
 </div>
 
@@ -165,6 +183,35 @@ const createButton = document.getElementById("create");
 const newLicense = document.getElementById("newLicense");
 const licenseValue = document.getElementById("licenseValue");
 
+let currentLicenseKey = "";
+
+// GENERAL ADMIN API REQUEST
+async function adminPost(endpoint, body) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+
+  const data = await response.json();
+
+  if (response.status === 401) {
+    window.location.replace("/admin/");
+    throw new Error("Sesi admin berakhir. Silakan login kembali.");
+  }
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || "Permintaan gagal");
+  }
+
+  return data;
+}
+
+// LOAD LICENSE LIST
 async function loadLicenses() {
   message.textContent = "Memuat data lisensi...";
   table.replaceChildren();
@@ -189,6 +236,7 @@ async function loadLicenses() {
     for (const item of data.licenses) {
       const row = document.createElement("tr");
 
+      // LICENSE EXPIRY
       let status = "Aktif";
       let statusClass = "active";
       let expiryText = "Permanent";
@@ -196,13 +244,15 @@ async function loadLicenses() {
       if (item.expires_at !== null) {
         const expiry = new Date(item.expires_at);
 
-        expiryText = Number.isNaN(expiry.getTime())
-          ? "Tanggal tidak valid"
-          : expiry.toLocaleDateString("id-ID");
+        if (Number.isNaN(expiry.getTime())) {
+          expiryText = "Tanggal tidak valid";
+        } else {
+          expiryText = expiry.toLocaleDateString("id-ID");
 
-        if (expiry.getTime() <= Date.now()) {
-          status = "Kedaluwarsa";
-          statusClass = "expired";
+          if (expiry.getTime() <= Date.now()) {
+            status = "Kedaluwarsa";
+            statusClass = "expired";
+          }
         }
       }
 
@@ -211,26 +261,148 @@ async function loadLicenses() {
         statusClass = "inactive";
       }
 
-      const values = [
-        item.license_key,
-        item.hwid
-          ? item.hwid.slice(0, 12) + "..."
-          : "Belum terikat",
-        expiryText,
-        status
-      ];
+      // LICENSE KEY
+      const keyCell = document.createElement("td");
+      keyCell.className = "key-cell";
+      keyCell.textContent = item.license_key;
+      row.appendChild(keyCell);
 
-      values.forEach((value, index) => {
-        const cell = document.createElement("td");
-        cell.textContent = value;
+      // HWID
+      const hwidCell = document.createElement("td");
+      hwidCell.textContent = item.hwid
+        ? item.hwid.slice(0, 12) + "..."
+        : "Belum terikat";
+      row.appendChild(hwidCell);
 
-        if (index === 3) {
-          cell.className = "status " + statusClass;
+      // EXPIRY
+      const expiryCell = document.createElement("td");
+      expiryCell.textContent = expiryText;
+      row.appendChild(expiryCell);
+
+      // STATUS
+      const statusCell = document.createElement("td");
+      statusCell.textContent = status;
+      statusCell.className = "status " + statusClass;
+      row.appendChild(statusCell);
+
+      // ACTIONS
+      const actionCell = document.createElement("td");
+      actionCell.className = "actions";
+
+      // COPY KEY
+      const copyButton = document.createElement("button");
+      copyButton.className = "btn-copy";
+      copyButton.textContent = "Salin";
+
+      copyButton.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(item.license_key);
+          message.textContent = "License Key berhasil disalin!";
+        } catch {
+          message.textContent = "Gagal menyalin License Key.";
         }
-
-        row.appendChild(cell);
       });
 
+      actionCell.appendChild(copyButton);
+
+      // RESET HWID
+      const resetButton = document.createElement("button");
+      resetButton.className = "btn-reset";
+      resetButton.textContent = "Reset HWID";
+
+      resetButton.addEventListener("click", async () => {
+        if (!confirm(
+          "Reset HWID lisensi ini?\n\nPerangkat lama akan dilepas."
+        )) return;
+
+        resetButton.disabled = true;
+
+        try {
+          await adminPost("/api/admin/reset-hwid", {
+            id: item.id
+          });
+
+          alert("HWID berhasil di-reset!");
+          await loadLicenses();
+
+        } catch (error) {
+          alert("Gagal reset HWID: " + error.message);
+          resetButton.disabled = false;
+        }
+      });
+
+      actionCell.appendChild(resetButton);
+
+      // ACTIVATE / DEACTIVATE
+      const toggleButton = document.createElement("button");
+
+      toggleButton.className = "btn-toggle";
+      toggleButton.textContent = item.is_active
+        ? "Nonaktifkan"
+        : "Aktifkan";
+
+      toggleButton.addEventListener("click", async () => {
+        const newStatus = !item.is_active;
+
+        const question = newStatus
+          ? "Aktifkan kembali lisensi ini?"
+          : "Nonaktifkan lisensi ini?";
+
+        if (!confirm(question)) return;
+
+        toggleButton.disabled = true;
+
+        try {
+          await adminPost("/api/admin/toggle-license", {
+            id: item.id,
+            is_active: newStatus
+          });
+
+          alert("Status lisensi berhasil diperbarui!");
+          await loadLicenses();
+
+        } catch (error) {
+          alert("Gagal mengubah status: " + error.message);
+          toggleButton.disabled = false;
+        }
+      });
+
+      actionCell.appendChild(toggleButton);
+
+      // DELETE LICENSE
+      const deleteButton = document.createElement("button");
+      deleteButton.className = "btn-delete";
+      deleteButton.textContent = "Hapus";
+
+      deleteButton.addEventListener("click", async () => {
+        const confirmation = confirm(
+          "PERINGATAN!\n\n" +
+          "Lisensi " + item.license_key +
+          " akan dihapus permanen dari database.\n\n" +
+          "Lanjutkan?"
+        );
+
+        if (!confirmation) return;
+
+        deleteButton.disabled = true;
+
+        try {
+          await adminPost("/api/admin/delete-license", {
+            id: item.id
+          });
+
+          alert("Lisensi berhasil dihapus!");
+          await loadLicenses();
+
+        } catch (error) {
+          alert("Gagal menghapus lisensi: " + error.message);
+          deleteButton.disabled = false;
+        }
+      });
+
+      actionCell.appendChild(deleteButton);
+
+      row.appendChild(actionCell);
       table.appendChild(row);
     }
 
@@ -242,6 +414,7 @@ async function loadLicenses() {
   }
 }
 
+// CREATE LICENSE
 createButton.addEventListener("click", async () => {
   createButton.disabled = true;
   createMessage.textContent = "Sedang membuat lisensi...";
@@ -250,27 +423,13 @@ createButton.addEventListener("click", async () => {
   try {
     const duration = document.getElementById("duration").value;
 
-    const response = await fetch("/api/admin/create", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ duration })
+    const data = await adminPost("/api/admin/create", {
+      duration
     });
 
-    const data = await response.json();
+    currentLicenseKey = data.license.license_key;
+    licenseValue.textContent = currentLicenseKey;
 
-    if (response.status === 401) {
-      window.location.replace("/admin/");
-      return;
-    }
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || "Gagal membuat lisensi");
-    }
-
-    licenseValue.textContent = data.license.license_key;
     newLicense.style.display = "block";
     createMessage.textContent = "Lisensi berhasil dibuat!";
 
@@ -283,22 +442,22 @@ createButton.addEventListener("click", async () => {
   }
 });
 
+// COPY NEW LICENSE
 document.getElementById("copyLicense")
   .addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(
-        licenseValue.textContent
-      );
-
+      await navigator.clipboard.writeText(currentLicenseKey);
       createMessage.textContent = "License Key berhasil disalin!";
     } catch {
-      createMessage.textContent = "Gagal menyalin. Silakan salin manual.";
+      createMessage.textContent = "Gagal menyalin. Salin secara manual.";
     }
   });
 
+// REFRESH
 document.getElementById("refresh")
   .addEventListener("click", loadLicenses);
 
+// INITIAL LOAD
 loadLicenses();
 </script>
 
